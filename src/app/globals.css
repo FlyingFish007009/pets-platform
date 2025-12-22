@@ -75,6 +75,17 @@ html {
   scroll-behavior: smooth;
 }
 
+/* 基础交互 */
+button,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"]:disabled {
+  cursor: not-allowed;
+}
+
 /* 自定义滚动条 */
 ::-webkit-scrollbar {
   width: 8px;
