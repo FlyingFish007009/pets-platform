@@ -39,6 +39,9 @@ export function PetForm({ pet, mode = 'create' }: PetFormProps) {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [selectedImages, setSelectedImages] = useState<File[]>([])
+    // Separate existing images from local previews of new files
+    // But simplified approach: keep track of what the final list of "existing" urls should be
+    const [existingImages, setExistingImages] = useState<string[]>(pet?.images || [])
     const [previewUrls, setPreviewUrls] = useState<string[]>(pet?.images || [])
 
     const [formData, setFormData] = useState<PetFormData>({
@@ -86,14 +89,32 @@ export function PetForm({ pet, mode = 'create' }: PetFormProps) {
     }
 
     const removeImage = (index: number) => {
-        const existingImageCount = pet?.images?.length || 0
+        // Calculate how many existing images were initially present (before any removals)
+        // Actually, we can just look at `previewUrls`.
+        // The `previewUrls` contains [existing_preserved..., new_previews...]
+        // BUT, if we delete an existing one, the indices shift.
+        // It's safer to use the state we just added `existingImages`.
 
-        if (index < existingImageCount) {
-            // 移除已有图片
+        // Current state of previewUrls matches UI.
+        // If index < existingImages.length, we are removing an existing image from the state.
+        // Wait, if I remove existing image at index 0, existingImages becomes length-1.
+        // So the "boundary" between existing and new shifts.
+
+        // Let's rely on the fact that `previewUrls` is constructed from `existingImages` + previews of `selectedImages`.
+        // We need to know which part of `previewUrls` corresponds to `existingImages`.
+        // The issue is `selectedImages` doesn't have URLs until we read them. `previewUrls` mixes them.
+
+        // Let's assume: previewUrls = [...existingImages, ...newPreviews]
+        // If we remove from existingImages, we update existingImages AND previewUrls.
+        // If we remove from newPreviews, we update selectedImages AND previewUrls.
+
+        if (index < existingImages.length) {
+            // Removing an existing image
+            setExistingImages((prev) => prev.filter((_, i) => i !== index))
             setPreviewUrls((prev) => prev.filter((_, i) => i !== index))
         } else {
-            // 移除新选择的图片
-            const newIndex = index - existingImageCount
+            // Removing a new image
+            const newIndex = index - existingImages.length
             setSelectedImages((prev) => prev.filter((_, i) => i !== newIndex))
             setPreviewUrls((prev) => prev.filter((_, i) => i !== index))
         }
@@ -113,31 +134,43 @@ export function PetForm({ pet, mode = 'create' }: PetFormProps) {
                 throw new Error('请输入所在地区')
             }
 
-            let petId: string
+            let petId: string = pet?.id || ''
+            let newImageUrls: string[] = []
 
+            // If creating, we need to create first to get ID for image upload path
             if (mode === 'create') {
-                // 创建宠物
                 const result = await createPet(formData)
                 if (result.error) {
                     throw new Error(result.error)
                 }
                 petId = result.data.id
-            } else {
-                // 更新宠物
-                const result = await updatePet(pet!.id, formData)
-                if (result.error) {
-                    throw new Error(result.error)
-                }
-                petId = pet!.id
             }
 
-            // 上传图片
+            // Upload new images if any
             if (selectedImages.length > 0) {
                 const imageFormData = new FormData()
                 selectedImages.forEach((file) => {
                     imageFormData.append('images', file)
                 })
-                await uploadPetImages(petId, imageFormData)
+                // Use the petId (either from existing pet or newly created one)
+                const uploadResult = await uploadPetImages(petId, imageFormData)
+                if (uploadResult.urls) {
+                    newImageUrls = uploadResult.urls
+                }
+            }
+
+            // Final list of images
+            const finalImages = [...existingImages, ...newImageUrls]
+
+            // Update pet with final images (and other data if editing)
+            // Even if creating, we do an update to set the images
+            const updateResult = await updatePet(petId, {
+                ...formData,
+                images: finalImages
+            })
+
+            if (updateResult.error) {
+                throw new Error(updateResult.error)
             }
 
             router.push(`/pets/${petId}`)

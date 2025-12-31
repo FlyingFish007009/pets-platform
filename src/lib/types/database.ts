@@ -100,6 +100,7 @@ export interface PetFormData {
     health_status: string
     vaccination_status: boolean
     neutered: boolean
+    images?: string[]
 }
 
 export interface ApplicationFormData {
