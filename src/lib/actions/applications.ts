@@ -151,7 +151,10 @@ export async function updateApplicationStatus(
     }
 
     // 检查是否是宠物发布者
-    const pet = application.pet as { publisher_id: string } | null
+    // Fix: Supabase might return an array for relations depending on schema or query, explicitly cast to unknown first
+    const petData = application.pet as unknown
+    const pet = (Array.isArray(petData) ? petData[0] : petData) as { publisher_id: string } | null
+
     if (pet?.publisher_id !== user.id) {
         return { error: '无权操作' }
     }

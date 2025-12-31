@@ -198,27 +198,6 @@ export async function uploadPetImages(petId: string, formData: FormData) {
         uploadedUrls.push(publicUrl)
     }
 
-    if (uploadedUrls.length > 0) {
-        // 获取现有图片
-        const { data: pet } = await supabase
-            .from('pets')
-            .select('images')
-            .eq('id', petId)
-            .single()
-
-        const existingImages = pet?.images || []
-        const allImages = [...existingImages, ...uploadedUrls]
-
-        // 更新宠物图片
-        await supabase
-            .from('pets')
-            .update({ images: allImages })
-            .eq('id', petId)
-            .eq('publisher_id', user.id)
-
-        revalidatePath(`/pets/${petId}`)
-    }
-
     return { urls: uploadedUrls }
 }
 
